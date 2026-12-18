@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GraphScholar AI — Research Paper Knowledge Graph Explorer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- ================================================================
+       TOP NAVIGATION HEADER
+       ================================================================ -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">G</div>
+      <div class="brand-text">
+        <h1>GraphScholar AI</h1>
+        <span>Day 29 · Research Knowledge Graph</span>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-tab active" data-view="explorer">🕸️ Explore Graph</button>
+      <button class="nav-tab" data-view="pathfinder">🧭 Path Finder</button>
+      <button class="nav-tab" data-view="ingest">➕ Ingest Papers</button>
+      <button class="nav-tab" data-view="analytics">📊 Analytics &amp; Schema</button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="stats-pill" id="topbar-stats">
+        <span class="status-dot" id="backend-dot"></span>
+        <span id="stats-summary-text">Loading graph…</span>
+      </div>
+      <button class="icon-btn" id="btn-theme" title="Toggle Dark / Light Theme">☀️ Light</button>
+      <button class="icon-btn" id="btn-connections" title="Neo4j AuraDB &amp; Gemini API Settings">🔌 Connections</button>
+    </div>
+  </header>
+
+  <!-- ================================================================
+       MAIN WORKSPACE
+       ================================================================ -->
+  <main class="workspace">
+
+    <!-- ==============================================================
+         VIEW 1: INTERACTIVE KNOWLEDGE GRAPH EXPLORER
+         ============================================================== -->
+    <section class="view-panel active" id="view-explorer">
+      <canvas id="graph-canvas"></canvas>
+
+      <!-- Hover Tooltip -->
+      <div class="canvas-tooltip" id="canvas-tooltip"></div>
+
+      <!-- Floating Top Natural Language & Cypher Studio Overlay -->
+      <div class="query-overlay">
+        <div class="query-box">
+          <div class="query-mode-row">
+            <div class="mode-switch">
+              <button class="mode-btn active" id="mode-nl">✨ Ask in Plain English</button>
+              <button class="mode-btn" id="mode-cypher">&lt;/&gt; Cypher Studio</button>
+            </div>
+            <span class="safety-pill" id="safety-indicator">🛡️ Read-Only Guard Active</span>
+          </div>
+
+          <!-- Natural Language Input Mode -->
+          <div class="query-input-row" id="nl-input-wrap">
+            <input
+              type="text"
+              id="nl-query-input"
+              class="query-input"
+              placeholder="Ask anything — e.g. Which methods are used for traffic prediction?"
+            />
+            <button class="btn-primary" id="btn-run-nl">Ask Graph</button>
+          </div>
+
+          <!-- Direct Cypher Input Mode -->
+          <div id="cypher-input-wrap" style="display:none;">
+            <div class="query-input-row" style="align-items:flex-end;">
+              <textarea
+                id="cypher-query-input"
+                class="cypher-textarea"
+                placeholder="MATCH (m:Method)<-[:USES]-(p:Paper)-[:ADDRESSES]->(c:Concept) WHERE toLower(c.name) CONTAINS 'traffic prediction' RETURN m.name, p.title LIMIT 15"
+              ></textarea>
+              <button class="btn-primary" id="btn-run-cypher" style="height:40px;">Run Cypher</button>
+            </div>
+          </div>
+
+          <!-- Curated 1-Click Starter Queries -->
+          <div class="quick-chips" id="quick-query-chips"></div>
+        </div>
+
+        <!-- Expandable Query Results Drawer -->
+        <div class="query-results-card" id="query-results-card">
+          <div class="qr-header">
+            <div>
+              <div class="qr-answer" id="qr-answer-text"></div>
+              <div class="qr-meta" id="qr-meta-badges"></div>
+            </div>
+            <div style="display:flex; gap:6px; flex-shrink:0;">
+              <button class="btn-secondary" id="btn-edit-cypher" style="padding:5px 9px; font-size:11.5px;">Edit Cypher</button>
+              <button class="btn-secondary" id="btn-close-results" style="padding:5px 9px; font-size:11.5px;">✕</button>
+            </div>
+          </div>
+
+          <pre class="cypher-code-box" id="qr-cypher-code"></pre>
+
+          <div class="qr-tabs">
+            <button class="qr-tab-btn active" data-qrtab="papers">Linked Papers (<span id="qr-papers-count">0</span>)</button>
+            <button class="qr-tab-btn" data-qrtab="table">Cypher Results Table (<span id="qr-records-count">0</span>)</button>
+          </div>
+
+          <div id="qr-papers-pane" class="paper-mini-list"></div>
+          <div id="qr-table-pane" style="display:none; overflow-x:auto;"></div>
+        </div>
+      </div>
+
+      <!-- Floating Left Filter & Layout Dock -->
+      <aside class="left-dock" id="left-dock">
+        <div class="dock-header">
+          <span class="dock-title">Graph Controls</span>
+          <button class="tool-btn" id="btn-toggle-dock" title="Collapse / Expand Dock" style="padding:4px 7px;">☰</button>
+        </div>
+
+        <div class="dock-body">
+          <!-- Instant Jump Search -->
+          <div class="control-section">
+            <label class="section-lbl">Quick Jump to Node</label>
+            <div class="search-wrap">
+              <input type="text" id="node-search-input" class="search-input" placeholder="Search paper, method, author…" autocomplete="off" />
+              <div class="search-dropdown" id="node-search-dropdown"></div>
+            </div>
+          </div>
+
+          <!-- Quick View Presets -->
+          <div class="control-section">
+            <label class="section-lbl">Focus Presets</label>
+            <div class="layout-grid">
+              <button class="layout-btn active" data-preset="core">Core Research</button>
+              <button class="layout-btn" data-preset="full">Full Network</button>
+              <button class="layout-btn" data-preset="citations">Citations Only</button>
+              <button class="layout-btn" data-preset="traffic">Traffic Focus</button>
+            </div>
+          </div>
+
+          <!-- Entity Filters -->
+          <div class="control-section">
+            <label class="section-lbl">Node Types</label>
+            <div class="filter-grid" id="entity-filter-list"></div>
+          </div>
+
+          <!-- Relationship Filters -->
+          <div class="control-section">
+            <label class="section-lbl">Relationships</label>
+            <div class="rel-pills" id="relation-filter-list"></div>
+          </div>
+
+          <!-- Semantic Similarity Threshold -->
+          <div class="control-section">
+            <label class="section-lbl">
+              <span>Similarity Cutoff</span>
+              <span id="sim-threshold-val" style="font-family:var(--font-mono); color:var(--accent-hover);">0.22</span>
+            </label>
+            <input type="range" id="sim-threshold-slider" min="0.10" max="0.65" step="0.02" value="0.22" />
+          </div>
+
+          <!-- Graph Layout Switcher -->
+          <div class="control-section">
+            <label class="section-lbl">Layout Mode</label>
+            <div class="layout-grid">
+              <button class="layout-btn active" data-layout="force">⚡ Force</button>
+              <button class="layout-btn" data-layout="concentric">◎ Rings</button>
+              <button class="layout-btn" data-layout="cluster">◫ Clusters</button>
+              <button class="layout-btn" data-layout="timeline">📅 Timeline</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Slide-Over Node Inspector Drawer -->
+      <aside class="inspector-drawer" id="inspector-drawer">
+        <div class="inspector-head">
+          <div>
+            <span class="inspector-type-pill" id="insp-type">PAPER</span>
+            <h3 class="inspector-title" id="insp-title">Select a node</h3>
+          </div>
+          <button class="icon-btn" id="btn-close-inspector" style="padding:5px 9px;">✕</button>
+        </div>
+        <div class="inspector-body" id="inspector-body"></div>
+      </aside>
+
+      <!-- Bottom Canvas Action Toolbar -->
+      <div class="canvas-toolbar">
+        <button class="tool-btn" id="btn-zoom-in" title="Zoom In">＋</button>
+        <button class="tool-btn" id="btn-zoom-out" title="Zoom Out">－</button>
+        <button class="tool-btn" id="btn-fit" title="Fit Graph to Screen">⌖ Fit</button>
+        <div class="toolbar-sep"></div>
+        <button class="tool-btn active" id="btn-labels" title="Toggle Node Labels">Aa Labels</button>
+        <button class="tool-btn active" id="btn-physics" title="Pause / Resume Force Physics">⏸ Physics</button>
+        <button class="tool-btn" id="btn-clear-highlight" title="Reset Active Highlight">↺ Clear Focus</button>
+        <div class="toolbar-sep"></div>
+        <button class="tool-btn" id="btn-snapshot" title="Save Canvas as PNG">📷 PNG</button>
+      </div>
+    </section>
+
+    <!-- ==============================================================
+         VIEW 2: RESEARCH PATH FINDER
+         ============================================================== -->
+    <section class="view-panel scrollable-view" id="view-pathfinder">
+      <div class="view-container">
+        <div class="page-hero">
+          <h2>Research Bridge &amp; Shortest Path Finder</h2>
+          <p>Discover hidden connections linking any two papers, authors, methods, concepts, or datasets across the knowledge graph.</p>
+        </div>
+
+        <div class="card">
+          <div class="two-col" style="margin-bottom:14px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="path-source-select">Start Entity</label>
+              <select id="path-source-select" class="form-control"></select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="path-target-select">Target Entity</label>
+              <select id="path-target-select" class="form-control"></select>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+            <div class="quick-chips" style="margin-top:0;">
+              <button class="chip" data-path-preset="method:transformer|concept:traffic-prediction">Transformer → Traffic Prediction</button>
+              <button class="chip" data-path-preset="author:thomas-n-kipf|dataset:metr-la">Thomas N. Kipf → METR-LA</button>
+              <button class="chip" data-path-preset="method:bert|concept:image-generation">BERT → Image Generation</button>
+              <button class="chip" data-path-preset="paper:gcn-2017|paper:graphrag-2024">GCN → GraphRAG</button>
+            </div>
+            <button class="btn-primary" id="btn-find-path">🧭 Trace Shortest Path</button>
+          </div>
+
+          <div id="path-result-area" style="margin-top:18px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==============================================================
+         VIEW 3: INGEST PAPERS (LIVE OPENALEX + CUSTOM ABSTRACT)
+         ============================================================== -->
+    <section class="view-panel scrollable-view" id="view-ingest">
+      <div class="view-container">
+        <div class="page-hero">
+          <h2>Ingest New Research Papers</h2>
+          <p>Search live scholarly literature from OpenAlex (no API key needed) or paste any custom paper abstract to run real-time NLP entity extraction, entity resolution, and semantic graph linking.</p>
+        </div>
+
+        <div class="two-col">
+          <!-- Left: Live OpenAlex Search -->
+          <div class="card">
+            <h3>🌐 Live OpenAlex Literature Search <span class="badge badge-safe">No API Key</span></h3>
+            <div class="query-input-row" style="margin-bottom:12px;">
+              <input type="text" id="openalex-query" class="form-control" placeholder="e.g. traffic forecasting graph neural network" value="spatio-temporal graph traffic prediction" />
+              <button class="btn-primary" id="btn-openalex-search" style="flex-shrink:0;">Search</button>
+            </div>
+            <div id="openalex-results">
+              <p style="font-size:13px; color:var(--text-secondary);">Search OpenAlex above to fetch real research papers and add them directly into your live knowledge graph.</p>
+            </div>
+          </div>
+
+          <!-- Right: Paste Custom Paper -->
+          <div class="card">
+            <h3>
+              ✍️ Custom Paper / Abstract Ingestor
+              <button class="btn-secondary" id="btn-load-sample-paper" style="padding:4px 10px; font-size:11.5px;">Load Sample</button>
+            </h3>
+            <div class="form-group">
+              <label for="ing-title">Paper Title</label>
+              <input type="text" id="ing-title" class="form-control" placeholder="e.g. ST-LLM: Large Language Models for Spatio-Temporal Traffic Prediction" />
+            </div>
+            <div class="two-col" style="gap:10px;">
+              <div class="form-group">
+                <label for="ing-authors">Authors (comma-separated)</label>
+                <input type="text" id="ing-authors" class="form-control" placeholder="Jane Doe, John Smith" />
+              </div>
+              <div class="form-group">
+                <label for="ing-year">Year &amp; Venue</label>
+                <div style="display:flex; gap:6px;">
+                  <input type="number" id="ing-year" class="form-control" value="2025" style="width:92px;" />
+                  <input type="text" id="ing-venue" class="form-control" value="arXiv" placeholder="Venue" />
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="ing-abstract">Abstract</label>
+              <textarea id="ing-abstract" class="form-control" rows="5" placeholder="Paste abstract here to extract Methods, Concepts, Datasets, and compute semantic SIMILAR_TO edges..."></textarea>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn-secondary" id="btn-preview-nlp">🔍 Preview NLP Extraction</button>
+              <button class="btn-primary" id="btn-ingest-submit">➕ Add to Knowledge Graph</button>
+            </div>
+            <div id="nlp-preview-box" style="margin-top:14px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==============================================================
+         VIEW 4: ANALYTICS, ENTITY RESOLUTION & NEO4J SCHEMA EXPORT
+         ============================================================== -->
+    <section class="view-panel scrollable-view" id="view-analytics">
+      <div class="view-container">
+        <div class="page-hero">
+          <h2>Knowledge Graph Analytics &amp; Neo4j Schema</h2>
+          <p>Inspect PageRank citation influence, method-concept co-occurrences, entity resolution normalizations, and export the full graph as an AuraDB-ready Cypher script.</p>
+        </div>
+
+        <div class="kpi-grid" id="analytics-kpis"></div>
+
+        <!-- Schema Overview -->
+        <div class="card" style="margin-bottom:20px;">
+          <h3>🧩 Knowledge Graph Property Schema</h3>
+          <div class="schema-flow">
+            <div class="schema-triple"><span class="dot" style="background:var(--c-author)"></span>(:Author) <span class="schema-rel">-[:AUTHORED]→</span> <span class="dot" style="background:var(--c-paper)"></span>(:Paper)</div>
+            <div class="schema-triple"><span class="dot" style="background:var(--c-paper)"></span>(:Paper) <span class="schema-rel">-[:USES]→</span> <span class="dot" style="background:var(--c-method)"></span>(:Method)</div>
+            <div class="schema-triple"><span class="dot" style="background:var(--c-paper)"></span>(:Paper) <span class="schema-rel">-[:ADDRESSES]→</span> <span class="dot" style="background:var(--c-concept)"></span>(:Concept)</div>
+            <div class="schema-triple"><span class="dot" style="background:var(--c-paper)"></span>(:Paper) <span class="schema-rel">-[:EVALUATED_ON]→</span> <span class="dot" style="background:var(--c-dataset)"></span>(:Dataset)</div>
+            <div class="schema-triple"><span class="dot" style="background:var(--c-paper)"></span>(:Paper) <span class="schema-rel">-[:CITES]→</span> <span class="dot" style="background:var(--c-paper)"></span>(:Paper)</div>
+            <div class="schema-triple"><span class="dot" style="background:var(--c-paper)"></span>(:Paper) <span class="schema-rel">-[:SIMILAR_TO {score}]→</span> <span class="dot" style="background:var(--c-paper)"></span>(:Paper)</div>
+          </div>
+        </div>
+
+        <div class="two-col" style="margin-bottom:20px;">
+          <div class="card">
+            <h3>🏆 Top Influential Papers (PageRank)</h3>
+            <div id="analytics-top-papers"></div>
+          </div>
+          <div class="card">
+            <h3>⚙️ Top Extracted Methods &amp; Benchmark Datasets</h3>
+            <div id="analytics-methods-bars"></div>
+            <h4 style="font-size:12px; color:var(--text-secondary); margin:16px 0 10px; text-transform:uppercase;">Top Datasets</h4>
+            <div id="analytics-datasets-bars"></div>
+          </div>
+        </div>
+
+        <div class="two-col" style="margin-bottom:20px;">
+          <div class="card">
+            <h3>🔗 Method × Concept Co-Occurrence</h3>
+            <div id="analytics-cooccurrence"></div>
+          </div>
+          <div class="card">
+            <h3>🧹 Entity Resolution Audit Log (Normalization)</h3>
+            <div id="analytics-resolutions" style="max-height:320px; overflow-y:auto;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>
+            🗄️ Export Graph to Neo4j AuraDB (Cypher Script)
+            <div style="display:flex; gap:8px;">
+              <button class="btn-secondary" id="btn-copy-cypher-export">📋 Copy Cypher</button>
+              <button class="btn-primary" id="btn-download-cypher-export">⬇ Download .cypher</button>
+            </div>
+          </h3>
+          <pre class="cypher-code-box" id="cypher-export-preview" style="max-height:240px;">Click to load Cypher export…</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================================================================
+       CONNECTIONS MODAL (NEO4J AURADB + GOOGLE GEMINI API)
+       ================================================================ -->
+  <div class="modal-backdrop" id="connections-modal">
+    <div class="modal-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h3 style="font-size:17px; font-weight:800;">🔌 External Integrations (Optional)</h3>
+        <button class="icon-btn" id="btn-close-modal" style="padding:5px 9px;">✕</button>
+      </div>
+      <p style="font-size:12.5px; color:var(--text-secondary); margin-bottom:16px;">
+        GraphScholar AI runs 100% locally out of the box. Connect your free <strong>Neo4j AuraDB</strong> instance or <strong>Google Gemini API Key</strong> anytime for live cloud graph storage and LLM-powered NL-to-Cypher.
+      </p>
+
+      <div class="card" style="padding:14px 16px; margin-bottom:14px; background:var(--bg-elevated);">
+        <h4 style="font-size:13.5px; margin-bottom:8px;">✨ Google Gemini API (Text-to-Cypher)</h4>
+        <div class="query-input-row">
+          <input type="password" id="cfg-gemini-key" class="form-control" placeholder="Paste Gemini API key (optional)…" />
+          <button class="btn-primary" id="btn-save-gemini" style="flex-shrink:0;">Save</button>
+        </div>
+        <div id="cfg-gemini-status" style="font-size:11.5px; color:var(--text-secondary); margin-top:6px;"></div>
+      </div>
+
+      <div class="card" style="padding:14px 16px; background:var(--bg-elevated);">
+        <h4 style="font-size:13.5px; margin-bottom:8px;">🗄️ Neo4j AuraDB / Bolt Connection</h4>
+        <div class="form-group">
+          <label for="cfg-neo4j-uri">Connection URI</label>
+          <input type="text" id="cfg-neo4j-uri" class="form-control" placeholder="neo4j+s://xxxxxxxx.databases.neo4j.io" />
+        </div>
+        <div class="two-col" style="gap:10px;">
+          <div class="form-group">
+            <label for="cfg-neo4j-user">Username</label>
+            <input type="text" id="cfg-neo4j-user" class="form-control" value="neo4j" />
+          </div>
+          <div class="form-group">
+            <label for="cfg-neo4j-pass">Password</label>
+            <input type="password" id="cfg-neo4j-pass" class="form-control" placeholder="AuraDB password" />
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-primary" id="btn-connect-neo4j">Connect</button>
+          <button class="btn-secondary" id="btn-sync-neo4j">Sync Graph to Neo4j</button>
+          <button class="btn-secondary" id="btn-disconnect-neo4j">Use Local Engine</button>
+        </div>
+        <div id="cfg-neo4j-status" style="font-size:11.5px; color:var(--text-secondary); margin-top:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script src="/static/graph_canvas.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
